@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { Header } from "../components/Header";
 import { CategoryNav } from "../components/CategoryNav";
 import { FoodCard } from "../components/FoodCard";
@@ -40,9 +40,15 @@ export function MenuPage({ table }: { table: number }) {
 
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const isClickScrolling = useRef(false);
+  const isSubmittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const currentActiveCategory = activeCategoryId || categories[0]?.id || "";
+  const visibleCategories = useMemo(
+    () => categories.filter((cat) => menuItems.some((m) => m.categoryId === cat.id)),
+    [categories, menuItems]
+  );
+
+  const currentActiveCategory = activeCategoryId || visibleCategories[0]?.id || "";
 
   const scrollToCategory = (id: string) => {
     setActiveCategoryId(id);
@@ -60,7 +66,7 @@ export function MenuPage({ table }: { table: number }) {
 
   // Real-time Scroll Spy Listener (Forward & Backward scroll detection)
   useEffect(() => {
-    if (activeTab !== "menu" || categories.length === 0) return;
+    if (activeTab !== "menu" || visibleCategories.length === 0) return;
 
     let ticking = false;
 
@@ -73,9 +79,9 @@ export function MenuPage({ table }: { table: number }) {
         if (isClickScrolling.current) return;
 
         const offset = 180; // offset threshold below sticky navigation bar
-        let currentId = categories[0]?.id || "";
+        let currentId = visibleCategories[0]?.id || "";
 
-        for (const cat of categories) {
+        for (const cat of visibleCategories) {
           const el = sectionRefs.current[cat.id];
           if (el) {
             const rect = el.getBoundingClientRect();
@@ -94,7 +100,7 @@ export function MenuPage({ table }: { table: number }) {
     window.addEventListener("scroll", handleScroll, { passive: true });
 
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [activeTab, categories, activeCategoryId]);
+  }, [activeTab, visibleCategories, activeCategoryId]);
 
   // Poll customer orders every 4 seconds
   const loadCustomerOrders = useCallback(async () => {
@@ -140,8 +146,9 @@ export function MenuPage({ table }: { table: number }) {
   };
 
   const handleSendWhatsAppOrder = async () => {
-    if (!customerInfo || lines.length === 0 || isSubmitting) return;
+    if (!customerInfo || lines.length === 0 || isSubmitting || isSubmittingRef.current) return;
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     try {
@@ -157,10 +164,9 @@ export function MenuPage({ table }: { table: number }) {
         status: "New",
       };
 
-      setCompletedOrder(newOrder);
-
       // Save order record to Supabase (and local store)
       await saveOrder(newOrder);
+      setCompletedOrder(newOrder);
 
       // Instantly update customer orders state
       setCustomerOrders((prev) => [newOrder, ...prev]);
@@ -176,6 +182,7 @@ export function MenuPage({ table }: { table: number }) {
       setCheckoutStep("confirmation");
       clear();
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -217,7 +224,7 @@ export function MenuPage({ table }: { table: number }) {
       {activeTab === "menu" && (
         <>
           <CategoryNav
-            categories={categories}
+            categories={visibleCategories}
             activeCategoryId={currentActiveCategory}
             onSelect={scrollToCategory}
           />

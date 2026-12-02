@@ -2,6 +2,32 @@ import { supabase, isSupabaseConfigured } from "./supabaseClient";
 import type { OrderDetails, OrderStatus } from "../types";
 
 const LOCAL_ORDERS_KEY = "suto_cafe_orders_history";
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VALID_ORDER_STATUSES = new Set<OrderStatus>([
+  "New",
+  "Accepted",
+  "Preparing",
+  "Ready",
+  "Completed",
+  "Cancelled",
+]);
+
+function normalizeIndianPhoneDigits(phone: string): string {
+  let clean = (phone || "").replace(/\D/g, "");
+  if (clean.startsWith("91") && clean.length === 12) clean = clean.slice(2);
+  else if (clean.startsWith("0") && clean.length === 11) clean = clean.slice(1);
+  return clean;
+}
+
+function sortOrdersNewestFirst(orders: OrderDetails[]): OrderDetails[] {
+  return [...orders].sort((a, b) => {
+    const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    const validDiff = (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA);
+    if (validDiff !== 0) return validDiff;
+    return b.orderId.localeCompare(a.orderId);
+  });
+}
 
 function formatOrderTime(createdAt?: string): string {
   if (!createdAt) {
@@ -101,6 +127,7 @@ export async function saveOrder(order: OrderDetails): Promise<boolean> {
     // 2. Insert order items
     const itemsToInsert = order.lines.map((line) => ({
       order_id: orderRowId,
+      menu_item_id: UUID_REGEX.test(line.item.id) ? line.item.id : null,
       item_name: line.item.name,
       unit_price: line.item.price,
       quantity: line.quantity,
@@ -229,7 +256,7 @@ export async function fetchOrders(): Promise<OrderDetails[]> {
     localOrders.forEach((o) => orderMap.set(o.orderId, o));
     supabaseOrders.forEach((o) => orderMap.set(o.orderId, o));
 
-    const mergedOrders = Array.from(orderMap.values()).sort((a, b) => (b.orderId > a.orderId ? 1 : -1));
+    const mergedOrders = sortOrdersNewestFirst(Array.from(orderMap.values()));
     saveLocalOrders(mergedOrders);
     return mergedOrders;
   } catch (err) {
@@ -241,19 +268,13 @@ export async function fetchOrders(): Promise<OrderDetails[]> {
 export async function fetchCustomerOrders(phone: string): Promise<OrderDetails[]> {
   if (!phone || !phone.trim()) return [];
 
-  let cleanPhone = phone.trim().replace(/[\s-]/g, "");
-  if (cleanPhone.startsWith("+91")) cleanPhone = cleanPhone.slice(3);
-  else if (cleanPhone.startsWith("91") && cleanPhone.length === 12) cleanPhone = cleanPhone.slice(2);
-  else if (cleanPhone.startsWith("0") && cleanPhone.length === 11) cleanPhone = cleanPhone.slice(1);
+  const cleanPhone = normalizeIndianPhoneDigits(phone);
+  if (!cleanPhone) return [];
 
   const getFilteredLocal = () => {
-    return getLocalOrders().filter((o) => {
-      let orderPhone = (o.customer?.phone || "").trim().replace(/[\s-]/g, "");
-      if (orderPhone.startsWith("+91")) orderPhone = orderPhone.slice(3);
-      else if (orderPhone.startsWith("91") && orderPhone.length === 12) orderPhone = orderPhone.slice(2);
-      else if (orderPhone.startsWith("0") && orderPhone.length === 11) orderPhone = orderPhone.slice(1);
-      return orderPhone === cleanPhone;
-    });
+    return sortOrdersNewestFirst(
+      getLocalOrders().filter((o) => normalizeIndianPhoneDigits(o.customer?.phone || "") === cleanPhone)
+    );
   };
 
   if (!isSupabaseConfigured || !supabase) {
@@ -324,7 +345,7 @@ export async function fetchCustomerOrders(phone: string): Promise<OrderDetails[]
     localFiltered.forEach((o) => orderMap.set(o.orderId, o));
     supabaseCustomerOrders.forEach((o) => orderMap.set(o.orderId, o));
 
-    return Array.from(orderMap.values()).sort((a, b) => (b.orderId > a.orderId ? 1 : -1));
+    return sortOrdersNewestFirst(Array.from(orderMap.values()));
   } catch (err) {
     console.error("Exception fetching customer orders from Supabase:", err);
     return getFilteredLocal();
@@ -332,6 +353,10 @@ export async function fetchCustomerOrders(phone: string): Promise<OrderDetails[]
 }
 
 export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<boolean> {
+  if (!VALID_ORDER_STATUSES.has(status)) {
+    console.error("Rejected invalid order status:", status);
+    return false;
+  }
   // Update local cache
   const currentLocal = getLocalOrders();
   let targetTableNumber: number | null = null;

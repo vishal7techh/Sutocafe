@@ -67,12 +67,11 @@ export const DEFAULT_ACTIVITIES: RewardActivity[] = [
   },
 ];
 
-/** Clean and normalize Indian mobile phone numbers */
+/** Clean and normalize Indian mobile phone numbers (digits-only to prevent filter injection) */
 export function normalizePhone(phone: string): string {
   if (!phone) return "";
-  let clean = phone.trim().replace(/[\s-]/g, "");
-  if (clean.startsWith("+91")) clean = clean.slice(3);
-  else if (clean.startsWith("91") && clean.length === 12) clean = clean.slice(2);
+  let clean = phone.replace(/\D/g, "");
+  if (clean.startsWith("91") && clean.length === 12) clean = clean.slice(2);
   else if (clean.startsWith("0") && clean.length === 11) clean = clean.slice(1);
   return clean;
 }

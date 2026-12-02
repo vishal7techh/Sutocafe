@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { useTable } from "./hooks/useTable";
 import { MenuPage } from "./customer/MenuPage";
+import { InvalidTable } from "./components/InvalidTable";
 import { QRCodesPage } from "./pages/admin/QRCodesPage";
 import { AdminLoginPage } from "./pages/admin/AdminLoginPage";
 import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 import { isAuthenticated } from "./services/authService";
 
 export default function App() {
-  const { table } = useTable();
+  const { table, setDemoTable } = useTable();
   const [view, setView] = useState<"menu" | "qr" | "admin">(() => {
     const path = window.location.pathname;
     const search = window.location.search;
@@ -31,31 +32,50 @@ export default function App() {
   }, []);
 
   if (view === "qr") {
+    if (!authed) {
+      return <AdminLoginPage onLoginSuccess={() => setAuthed(true)} />;
+    }
     return (
       <QRCodesPage
         onBackToMenu={() => {
-          window.history.pushState({}, "", "/menu?table=1");
-          setView("menu");
+          window.history.pushState({}, "", "/admin");
+          setView("admin");
+        }}
+      />
+    );
+  }
+
+  if (view === "admin") {
+    if (!authed) {
+      return <AdminLoginPage onLoginSuccess={() => setAuthed(true)} />;
+    }
+    return (
+      <AdminDashboardPage
+        onLogout={() => setAuthed(false)}
+        onOpenQRCodes={() => {
+          window.history.pushState({}, "", "/qr");
+          setView("qr");
         }}
       />
     );
   }
 
   // If table QR code is scanned (valid table number in URL), show Customer Menu directly
-  if (table !== null && view !== "admin") {
+  if (table !== null) {
     return <MenuPage table={table} />;
   }
 
-  // Otherwise (no table QR scanned or /admin route), directly show Admin Login / Dashboard
-  if (!authed) {
-    return <AdminLoginPage onLoginSuccess={() => setAuthed(true)} />;
-  }
-
+  // Otherwise (missing or invalid ?table= parameter), show InvalidTable screen
   return (
-    <AdminDashboardPage
-      onLogout={() => setAuthed(false)}
-      onOpenQRCodes={() => setView("qr")}
-    />
+    <div className="app-shell flex min-h-screen flex-col">
+      <InvalidTable
+        onPickForTesting={(n) => setDemoTable(n)}
+        onAdminClick={() => {
+          window.history.pushState({}, "", "/admin");
+          setView("admin");
+        }}
+      />
+    </div>
   );
 }
 

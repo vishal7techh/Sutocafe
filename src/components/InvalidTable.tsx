@@ -2,13 +2,14 @@ import { cafeConfig } from "../data/cafeConfig";
 
 interface Props {
   onPickForTesting: (table: number) => void;
+  onAdminClick?: () => void;
 }
 
 /**
  * Shown when the table number is missing or out of range (e.g. someone
  * opens the site directly, or edits the URL to ?table=99).
  */
-export function InvalidTable({ onPickForTesting }: Props) {
+export function InvalidTable({ onPickForTesting, onAdminClick }: Props) {
   const tableNumbers = Array.from({ length: cafeConfig.totalTables }, (_, i) => i + 1);
 
   return (
@@ -35,6 +36,16 @@ export function InvalidTable({ onPickForTesting }: Props) {
           ))}
         </div>
       </div>
+
+      {onAdminClick && (
+        <button
+          type="button"
+          onClick={onAdminClick}
+          className="mt-4 text-xs font-semibold text-slate-400 underline hover:text-navy"
+        >
+          Staff / Admin Portal →
+        </button>
+      )}
     </div>
   );
 }

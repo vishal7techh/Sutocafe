@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { cafeConfig } from "../../data/cafeConfig";
 import { fetchOrders, updateOrderStatus, deleteOrder, clearAllOrders } from "../../services/orderService";
-import { fetchMenuItems, fetchCategories, saveMenuItem, deleteMenuItem } from "../../services/menuService";
+import { fetchMenuItems, fetchCategories, saveMenuItem, deleteMenuItem, saveCategory, deleteCategory } from "../../services/menuService";
 import { logoutAdmin } from "../../services/authService";
 import { RewardsAdminTab } from "../../components/admin/RewardsAdminTab";
 import { SalesReportTab } from "../../components/admin/SalesReportTab";
@@ -10,6 +10,7 @@ import type { OrderDetails, OrderStatus, MenuItem, Category } from "../../types"
 
 import { OrderDetailsModal } from "../../components/admin/OrderDetailsModal";
 import { MenuItemEditorModal } from "../../components/admin/MenuItemEditorModal";
+import { CategoryEditorModal } from "../../components/admin/CategoryEditorModal";
 import { NotificationPanel, AdminNotification } from "../../components/admin/NotificationPanel";
 import { NewOrderModal } from "../../components/admin/NewOrderModal";
 import alarmSound from "../../assets/alarm_classic.mp3";
@@ -90,6 +91,10 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
 
   // Today Date & Midnight 12:00 AM Auto-Reset Engine
   const [todayDateStr, setTodayDateStr] = useState<string>(getTodayDateString());
+  const todayDateStrRef = useRef<string>(todayDateStr);
+  useEffect(() => {
+    todayDateStrRef.current = todayDateStr;
+  }, [todayDateStr]);
 
   // Load initial notifications state from localStorage for today
   const initialStoredNotifs = useMemo(() => getStoredNotificationsData(todayDateStr), []);
@@ -159,8 +164,11 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
   // Selected Order for Modal
   const [selectedOrder, setSelectedOrder] = useState<OrderDetails | null>(null);
 
-  // Menu Item Editor Modal
+  // Menu Item & Category Editor Modals
   const [editingMenuItem, setEditingMenuItem] = useState<MenuItem | "new" | null>(null);
+  const [editingCategory, setEditingCategory] = useState<Category | "new" | null>(null);
+  const [menuCategoryFilter, setMenuCategoryFilter] = useState<string>("all");
+  const [menuFeedback, setMenuFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // History Search & Date-wise Filters
   const [historySearch, setHistorySearch] = useState("");
@@ -242,8 +250,9 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
         const oldOrd = previousOrdersRef.current.get(newOrd.orderId);
 
         // REQUIREMENT 1: Only process/show notifications for orders placed TODAY!
+        const activeTodayStr = todayDateStrRef.current;
         const orderDate = getOrderDateString(newOrd);
-        if (orderDate !== todayDateStr) {
+        if (orderDate !== activeTodayStr) {
           return; // Skip past dates (e.g. 21, 22 when today is 23)
         }
 
@@ -333,7 +342,7 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
         setNotifications((prev) => {
           const updated = [...newNotifications, ...prev];
           saveStoredNotificationsData(
-            todayDateStr,
+            todayDateStrRef.current,
             updated,
             Array.from(clearedEventIdsRef.current),
             clearedAllTimestampRef.current
@@ -548,10 +557,89 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
     setSelectedOrder(null);
   };
 
+  const categoryItemCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    menuItems.forEach((item) => {
+      counts.set(item.categoryId, (counts.get(item.categoryId) ?? 0) + 1);
+    });
+    return counts;
+  }, [menuItems]);
+
+  const categoryNameMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    categories.forEach((c) => map.set(c.id, c));
+    return map;
+  }, [categories]);
+
+  const filteredMenuItems = useMemo(() => {
+    if (menuCategoryFilter === "all") return menuItems;
+    return menuItems.filter((item) => item.categoryId === menuCategoryFilter);
+  }, [menuItems, menuCategoryFilter]);
+
+  const handleSaveCategory = async (categoryData: Partial<Category>) => {
+    const res = await saveCategory(categoryData, categories);
+    if (res.success && res.category) {
+      const savedCat = res.category;
+      setCategories((prev) => {
+        const exists = prev.some((c) => c.id === savedCat.id);
+        const next = exists
+          ? prev.map((c) => (c.id === savedCat.id ? savedCat : c))
+          : [...prev, savedCat];
+        return [...next].sort((a, b) => {
+          const orderDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+          return orderDiff !== 0 ? orderDiff : a.name.localeCompare(b.name);
+        });
+      });
+      setMenuFeedback({
+        type: "success",
+        message: categoryData.id
+          ? `Category "${savedCat.name}" updated successfully.`
+          : `Category "${savedCat.name}" added successfully.`,
+      });
+    } else if (res.error) {
+      setMenuFeedback({ type: "error", message: res.error });
+    }
+    return res;
+  };
+
+  const handleDeleteCategory = async (categoryId: string) => {
+    const target = categories.find((c) => c.id === categoryId);
+    const res = await deleteCategory(categoryId, menuItems);
+    if (res.success) {
+      setCategories((prev) => prev.filter((c) => c.id !== categoryId));
+      if (menuCategoryFilter === categoryId) {
+        setMenuCategoryFilter("all");
+      }
+      setMenuFeedback({
+        type: "success",
+        message: `Category "${target?.name || ""}" deleted successfully.`,
+      });
+    } else if (res.error) {
+      setMenuFeedback({ type: "error", message: res.error });
+    }
+    return res;
+  };
+
+  const handleDeleteCategoryRow = async (cat: Category) => {
+    const count = categoryItemCounts.get(cat.id) ?? 0;
+    if (count > 0) {
+      setMenuFeedback({
+        type: "error",
+        message: `Cannot delete "${cat.name}" because it contains ${count} menu item${count > 1 ? "s" : ""}. Move or delete those items first.`,
+      });
+      return;
+    }
+    if (!window.confirm(`Are you sure you want to delete the category "${cat.name}"?`)) {
+      return;
+    }
+    await handleDeleteCategory(cat.id);
+  };
+
   // Menu item handlers with Supabase persistence
   const handleSaveMenuItem = async (itemData: Partial<MenuItem>) => {
-    const saved = await saveMenuItem(itemData, categories);
-    if (saved) {
+    const res = await saveMenuItem(itemData, categories);
+    if (res.success && res.item) {
+      const saved = res.item;
       setMenuItems((prev) => {
         const exists = prev.some((m) => m.id === saved.id || (itemData.id && m.id === itemData.id));
         if (exists) {
@@ -560,12 +648,33 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
           return [...prev, saved];
         }
       });
+      setMenuFeedback({
+        type: "success",
+        message: itemData.id
+          ? `Menu item "${saved.name}" updated successfully.`
+          : `Menu item "${saved.name}" added successfully.`,
+      });
+    } else if (res.error) {
+      setMenuFeedback({ type: "error", message: res.error });
     }
+    return res;
   };
 
   const handleDeleteMenuItem = async (itemId: string) => {
-    await deleteMenuItem(itemId);
-    setMenuItems((prev) => prev.filter((m) => m.id !== itemId));
+    const target = menuItems.find((m) => m.id === itemId);
+    const deleted = await deleteMenuItem(itemId);
+    if (deleted) {
+      setMenuItems((prev) => prev.filter((m) => m.id !== itemId));
+      setMenuFeedback({
+        type: "success",
+        message: `Menu item "${target?.name || ""}" deleted successfully.`,
+      });
+    } else {
+      setMenuFeedback({
+        type: "error",
+        message: `Failed to delete menu item "${target?.name || ""}".`,
+      });
+    }
   };
 
   const handleToggleItemAvailability = async (item: MenuItem) => {
@@ -573,7 +682,16 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
     setMenuItems((prev) =>
       prev.map((m) => (m.id === item.id ? updated : m))
     );
-    await saveMenuItem(updated, categories);
+    const res = await saveMenuItem(updated, categories);
+    if (!res.success) {
+      setMenuItems((prev) =>
+        prev.map((m) => (m.id === item.id ? item : m))
+      );
+      setMenuFeedback({
+        type: "error",
+        message: res.error || `Failed to update availability for "${item.name}".`,
+      });
+    }
   };
 
   return (
@@ -600,11 +718,10 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
                 // Mark notifications as read when panel is opened
                 setNotifications((prev) => prev.map((n) => ({ ...n, isUnread: false })));
               }}
-              className={`relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
-                notifications.some((n) => n.isUnread)
-                  ? "bg-amber-500 text-slate-900 shadow-[0_0_15px_rgba(245,158,11,0.6)] animate-pulse"
-                  : "bg-slate-800 text-slate-200 hover:bg-slate-700"
-              }`}
+              className={`relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${notifications.some((n) => n.isUnread)
+                ? "bg-amber-500 text-slate-900 shadow-[0_0_15px_rgba(245,158,11,0.6)] animate-pulse"
+                : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                }`}
             >
               <span>🔔</span>
               <span className="hidden xs:inline">Notifications</span>
@@ -637,17 +754,15 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
         <div className="mx-auto mt-3 flex max-w-6xl overflow-x-auto gap-1 border-t border-slate-700/60 pt-2 text-xs">
           <button
             onClick={() => setActiveTab("dashboard")}
-            className={`rounded-lg px-3 py-1.5 font-bold transition-colors ${
-              activeTab === "dashboard" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
-            }`}
+            className={`rounded-lg px-3 py-1.5 font-bold transition-colors ${activeTab === "dashboard" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
+              }`}
           >
             📊 Dashboard
           </button>
           <button
             onClick={() => setActiveTab("orders")}
-            className={`relative rounded-lg px-3 py-1.5 font-bold transition-colors ${
-              activeTab === "orders" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
-            }`}
+            className={`relative rounded-lg px-3 py-1.5 font-bold transition-colors ${activeTab === "orders" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
+              }`}
           >
             📋 Orders
             {activeOrders.length > 0 && (
@@ -658,41 +773,36 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
           </button>
           <button
             onClick={() => setActiveTab("menu")}
-            className={`rounded-lg px-3 py-1.5 font-bold transition-colors ${
-              activeTab === "menu" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
-            }`}
+            className={`rounded-lg px-3 py-1.5 font-bold transition-colors ${activeTab === "menu" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
+              }`}
           >
             🍔 Menu Mgmt
           </button>
           <button
             onClick={() => setActiveTab("tables")}
-            className={`rounded-lg px-3 py-1.5 font-bold transition-colors ${
-              activeTab === "tables" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
-            }`}
+            className={`rounded-lg px-3 py-1.5 font-bold transition-colors ${activeTab === "tables" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
+              }`}
           >
             🪑 Tables
           </button>
           <button
             onClick={() => setActiveTab("history")}
-            className={`rounded-lg px-3 py-1.5 font-bold transition-colors ${
-              activeTab === "history" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
-            }`}
+            className={`rounded-lg px-3 py-1.5 font-bold transition-colors ${activeTab === "history" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
+              }`}
           >
             📜 Order History
           </button>
           <button
             onClick={() => setActiveTab("rewards")}
-            className={`relative rounded-lg px-3 py-1.5 font-bold transition-colors ${
-              activeTab === "rewards" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
-            }`}
+            className={`relative rounded-lg px-3 py-1.5 font-bold transition-colors ${activeTab === "rewards" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
+              }`}
           >
             🎁 Rewards
           </button>
           <button
             onClick={() => setActiveTab("sales_report")}
-            className={`relative rounded-lg px-3 py-1.5 font-bold transition-colors ${
-              activeTab === "sales_report" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
-            }`}
+            className={`relative rounded-lg px-3 py-1.5 font-bold transition-colors ${activeTab === "sales_report" ? "bg-white text-navy" : "text-slate-300 hover:text-white"
+              }`}
           >
             📈 Sales Report
           </button>
@@ -877,57 +987,211 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
 
             {/* 3. MENU MANAGEMENT TAB */}
             {activeTab === "menu" && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-lg font-bold text-navy">Menu Management</h2>
-                  <button
-                    onClick={() => setEditingMenuItem("new")}
-                    className="rounded-xl bg-blueink px-4 py-2 text-xs font-bold text-white shadow-md hover:bg-blue-700"
+              <div className="space-y-6">
+                {menuFeedback && (
+                  <div
+                    className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs font-semibold ${menuFeedback.type === "success"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-rose-200 bg-rose-50 text-rose-700"
+                      }`}
                   >
-                    + Add Food Item
-                  </button>
+                    <span>{menuFeedback.message}</span>
+                    <button
+                      onClick={() => setMenuFeedback(null)}
+                      className="ml-3 text-xs font-bold opacity-70 hover:opacity-100"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+
+                {/* Categories Management Section */}
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-navy">
+                        Menu Categories ({categories.length})
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Manage category names, icons, and display order shown on the customer menu.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setMenuFeedback(null);
+                        setEditingCategory("new");
+                      }}
+                      className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white shadow-md hover:bg-navy-2"
+                    >
+                      + Add Category
+                    </button>
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                    {categories.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-400">
+                        No categories configured yet. Add your first category above.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <tr>
+                              <th className="px-4 py-3 w-20">Order</th>
+                              <th className="px-4 py-3">Category</th>
+                              <th className="px-4 py-3 w-28 text-center">Items</th>
+                              <th className="px-4 py-3 w-40 text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {categories.map((cat) => {
+                              const itemCount = categoryItemCounts.get(cat.id) ?? 0;
+                              return (
+                                <tr key={cat.id} className="hover:bg-slate-50/70 transition-colors">
+                                  <td className="px-4 py-3 font-mono font-bold text-slate-500">
+                                    #{cat.sortOrder ?? 0}
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <div className="flex items-center gap-2.5">
+                                      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-paper text-base">
+                                        {cat.icon}
+                                      </span>
+                                      <span className="font-semibold text-slate-900">{cat.name}</span>
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 text-center">
+                                    <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                                      {itemCount}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-right">
+                                    <div className="inline-flex items-center gap-2">
+                                      <button
+                                        onClick={() => {
+                                          setMenuFeedback(null);
+                                          setEditingCategory(cat);
+                                        }}
+                                        className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                                      >
+                                        Edit
+                                      </button>
+                                      <button
+                                        onClick={() => handleDeleteCategoryRow(cat)}
+                                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                                        title={
+                                          itemCount > 0
+                                            ? "Move or delete items in this category first"
+                                            : "Delete Category"
+                                        }
+                                      >
+                                        Delete
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                  {menuItems.map((item) => (
-                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                      <div className="flex items-center gap-3">
-                        <span className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[9px] font-bold ${
-                          item.isVeg ? "border-emerald-600 text-emerald-600" : "border-red-600 text-red-600"
-                        }`}>
-                          ●
-                        </span>
-                        <div>
-                          <div className="font-semibold text-slate-900">{item.name}</div>
-                          <div className="text-xs text-slate-500">{item.description}</div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm font-bold text-blueink">
-                          {cafeConfig.currencySymbol}{item.price}
-                        </span>
-
-                        <button
-                          onClick={() => handleToggleItemAvailability(item)}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
-                            item.isAvailable
-                              ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                              : "bg-rose-50 text-rose-700 hover:bg-rose-100"
-                          }`}
-                        >
-                          {item.isAvailable ? "Available" : "Unavailable"}
-                        </button>
-
-                        <button
-                          onClick={() => setEditingMenuItem(item)}
-                          className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                        >
-                          Edit
-                        </button>
-                      </div>
+                {/* Menu Items Section */}
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-navy">
+                        Menu Items ({filteredMenuItems.length})
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Add, edit, toggle availability, or reassign items across categories.
+                      </p>
                     </div>
-                  ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={menuCategoryFilter}
+                        onChange={(e) => setMenuCategoryFilter(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-blueink focus:outline-none"
+                      >
+                        <option value="all">All Categories ({menuItems.length})</option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.icon} {cat.name} ({categoryItemCounts.get(cat.id) ?? 0})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => {
+                          setMenuFeedback(null);
+                          setEditingMenuItem("new");
+                        }}
+                        disabled={categories.length === 0}
+                        className="rounded-xl bg-blueink px-4 py-2 text-xs font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        + Add Food Item
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                    {filteredMenuItems.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-400">
+                        No menu items found for the selected category.
+                      </div>
+                    ) : (
+                      filteredMenuItems.map((item) => {
+                        const cat = categoryNameMap.get(item.categoryId);
+                        return (
+                          <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                            <div className="flex items-center gap-3">
+                              <span className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[9px] font-bold ${item.isVeg ? "border-emerald-600 text-emerald-600" : "border-red-600 text-red-600"
+                                }`}>
+                                ●
+                              </span>
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-slate-900">{item.name}</span>
+                                  {cat && (
+                                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                                      {cat.icon} {cat.name}
+                                    </span>
+                                  )}
+                                </div>
+                                {item.description && (
+                                  <div className="text-xs text-slate-500">{item.description}</div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-3">
+                              <span className="text-sm font-bold text-blueink">
+                                {cafeConfig.currencySymbol}{item.price}
+                              </span>
+
+                              <button
+                                onClick={() => handleToggleItemAvailability(item)}
+                                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${item.isAvailable
+                                  ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  : "bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                  }`}
+                              >
+                                {item.isAvailable ? "Available" : "Unavailable"}
+                              </button>
+
+                              <button
+                                onClick={() => setEditingMenuItem(item)}
+                                className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -944,11 +1208,10 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
                     return (
                       <div
                         key={tableNum}
-                        className={`rounded-2xl border p-4 text-center ${
-                          isOccupied
-                            ? "border-amber-200 bg-amber-50/70"
-                            : "border-slate-200 bg-white"
-                        }`}
+                        className={`rounded-2xl border p-4 text-center ${isOccupied
+                          ? "border-amber-200 bg-amber-50/70"
+                          : "border-slate-200 bg-white"
+                          }`}
                       >
                         <div className="text-sm font-black text-navy">TABLE {tableNum}</div>
                         <div className="mt-1">
@@ -1003,35 +1266,32 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
                       <span className="text-slate-400 mr-1">📅 Date:</span>
                       <button
                         onClick={() => setHistoryDateFilter("all")}
-                        className={`rounded-lg px-3 py-1.5 transition-all ${
-                          historyDateFilter === "all"
-                            ? "bg-navy text-white font-bold"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                        }`}
+                        className={`rounded-lg px-3 py-1.5 transition-all ${historyDateFilter === "all"
+                          ? "bg-navy text-white font-bold"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          }`}
                       >
                         All Dates
                       </button>
                       <button
                         onClick={() => setHistoryDateFilter("today")}
-                        className={`rounded-lg px-3 py-1.5 transition-all ${
-                          historyDateFilter === "today"
-                            ? "bg-navy text-white font-bold"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                        }`}
+                        className={`rounded-lg px-3 py-1.5 transition-all ${historyDateFilter === "today"
+                          ? "bg-navy text-white font-bold"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          }`}
                       >
                         Today
                       </button>
                       <button
                         onClick={() => setHistoryDateFilter("yesterday")}
-                        className={`rounded-lg px-3 py-1.5 transition-all ${
-                          historyDateFilter === "yesterday"
-                            ? "bg-navy text-white font-bold"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                        }`}
+                        className={`rounded-lg px-3 py-1.5 transition-all ${historyDateFilter === "yesterday"
+                          ? "bg-navy text-white font-bold"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          }`}
                       >
                         Yesterday
                       </button>
-                      
+
                       {/* Dropdown of available dates in DB */}
                       {availableOrderDates.length > 0 && (
                         <select
@@ -1223,10 +1483,25 @@ export function AdminDashboardPage({ onLogout, onOpenQRCodes }: Props) {
       {editingMenuItem && (
         <MenuItemEditorModal
           categories={categories}
+          existingItems={menuItems}
           initialItem={editingMenuItem === "new" ? undefined : editingMenuItem}
           onSave={handleSaveMenuItem}
           onDelete={handleDeleteMenuItem}
           onClose={() => setEditingMenuItem(null)}
+        />
+      )}
+
+      {/* Category Editor Modal */}
+      {editingCategory && (
+        <CategoryEditorModal
+          categories={categories}
+          initialCategory={editingCategory === "new" ? undefined : editingCategory}
+          linkedItemCount={
+            editingCategory === "new" ? 0 : categoryItemCounts.get(editingCategory.id) ?? 0
+          }
+          onSave={handleSaveCategory}
+          onDelete={handleDeleteCategory}
+          onClose={() => setEditingCategory(null)}
         />
       )}
 

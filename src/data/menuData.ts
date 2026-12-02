@@ -8,20 +8,23 @@ import type { Category, MenuItem } from "../types";
  */
 
 export const CATEGORIES: Category[] = [
-  { id: "burgers", name: "Burgers", icon: "🍔" },
-  { id: "sandwich", name: "Sandwich", icon: "🥪" },
-  { id: "fries", name: "Fries", icon: "🍟" },
-  { id: "maggi", name: "Maggi", icon: "🍜" },
-  { id: "pasta", name: "Pasta", icon: "🍝" },
-  { id: "snacks", name: "Snacks", icon: "🧀" },
-  { id: "waffle", name: "Waffle", icon: "🧇" },
-  { id: "dessert", name: "Dessert", icon: "🍰" },
-  { id: "combos", name: "Combos", icon: "🎁" },
-  { id: "espresso", name: "Espresso", icon: "☕" },
-  { id: "cold", name: "Cold Beverages", icon: "🥤" },
-  { id: "shakes", name: "Milkshake", icon: "🥛" },
-  { id: "tea", name: "Tea", icon: "🍵" },
-  { id: "mocktails", name: "Mocktails", icon: "🍹" },
+  { id: "combos", name: "Combos", icon: "🎁", sortOrder: 1 },
+  { id: "burgers", name: "Burgers", icon: "🍔", sortOrder: 2 },
+  { id: "sandwich", name: "Sandwich", icon: "🥪", sortOrder: 3 },
+  { id: "fries", name: "Fries", icon: "🍟", sortOrder: 4 },
+  { id: "maggi", name: "Maggi", icon: "🍜", sortOrder: 5 },
+  { id: "pasta", name: "Pasta", icon: "🍝", sortOrder: 6 },
+  { id: "snacks", name: "Snacks", icon: "🧀", sortOrder: 7 },
+  { id: "espresso", name: "Espresso", icon: "☕", sortOrder: 8 },
+  { id: "cold", name: "Cold Beverages", icon: "🥤", sortOrder: 9 },
+  { id: "shakes", name: "Milkshake", icon: "🥛", sortOrder: 10 },
+  { id: "tea", name: "Tea", icon: "🍵", sortOrder: 11 },
+  { id: "mocktails", name: "Mocktails", icon: "🍹", sortOrder: 12 },
+  { id: "waffle", name: "Waffle", icon: "🧇", sortOrder: 13 },
+  { id: "dessert", name: "Dessert", icon: "🍰", sortOrder: 14 },
+  { id: "smoothie", name: "Smoothie", icon: "🍓", sortOrder: 15 },
+  { id: "wraps", name: "Wrap & Rolls", icon: "🌯", sortOrder: 16 },
+  { id: "momos", name: "Momos (Half)", icon: "🥟", sortOrder: 17 },
 ];
 
 export const MENU_ITEMS: MenuItem[] = [
@@ -30,6 +33,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: "b2", categoryId: "burgers", name: "Veggie Delight Burger", description: "Loaded vegetable patty, lettuce & sauces", price: 109, isVeg: true, isAvailable: true },
   { id: "b3", categoryId: "burgers", name: "Cheese Burger", description: "Classic veg patty burger with a melted cheese slice", price: 119, isVeg: true, isAvailable: true },
   { id: "b4", categoryId: "burgers", name: "Mexican Burger", description: "Spiced Mexican-style veg patty with jalapeños", price: 119, isVeg: true, isAvailable: true },
+  { id: "b6", categoryId: "burgers", name: "Paneer Tikka Burger", description: "", price: 129, isVeg: true, isAvailable: true },
   { id: "b5", categoryId: "burgers", name: "Cheese Slice (Add-On)", description: "Extra melted cheese slice", price: 15, isVeg: true, isAvailable: true },
 
   // Sandwich
@@ -38,6 +42,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: "s3", categoryId: "sandwich", name: "Cheese Chutney Sandwich", description: "Mint chutney and melted cheese", price: 109, isVeg: true, isAvailable: true },
   { id: "s4", categoryId: "sandwich", name: "Corn Cheese Sandwich", description: "Sweet corn and cheese, grilled golden", price: 109, isVeg: true, isAvailable: true },
   { id: "s5", categoryId: "sandwich", name: "Vegetable Sandwich", description: "Fresh mixed vegetables and butter", price: 119, isVeg: true, isAvailable: true },
+  { id: "s7", categoryId: "sandwich", name: "Paneer Sandwich", description: "", price: 129, isVeg: true, isAvailable: true },
   { id: "s6", categoryId: "sandwich", name: "Cheese Slice (Add-On)", description: "Extra melted cheese slice", price: 15, isVeg: true, isAvailable: true },
 
   // Fries
@@ -111,9 +116,9 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: "t1", categoryId: "tea", name: "Tea", description: "Classic Indian chai", price: 15, isVeg: true, isAvailable: true },
   { id: "t2", categoryId: "tea", name: "Black Tea", description: "No milk, just brewed tea", price: 15, isVeg: true, isAvailable: true },
   { id: "t3", categoryId: "tea", name: "Lemon Tea", description: "Brewed tea with a hint of lemon", price: 20, isVeg: true, isAvailable: true },
-  { id: "t4", categoryId: "tea", name: "Ginger Tea", description: "Chai brewed with fresh ginger", price: 20, isVeg: true, isAvailable: true },
-  { id: "t5", categoryId: "tea", name: "Masala Tea", description: "Chai with classic Indian spices", price: 20, isVeg: true, isAvailable: true },
-  { id: "t6", categoryId: "tea", name: "Elaichi Tea", description: "Chai brewed with cardamom", price: 20, isVeg: true, isAvailable: true },
+  { id: "t4", categoryId: "tea", name: "Ginger Tea", description: "Chai brewed with fresh ginger", price: 25, isVeg: true, isAvailable: true },
+  { id: "t5", categoryId: "tea", name: "Masala Tea", description: "Chai with classic Indian spices", price: 25, isVeg: true, isAvailable: true },
+  { id: "t6", categoryId: "tea", name: "Elaichi Tea", description: "Chai brewed with cardamom", price: 25, isVeg: true, isAvailable: true },
   { id: "t7", categoryId: "tea", name: "Bread Butter", description: "Toasted bread with butter", price: 20, isVeg: true, isAvailable: true },
   { id: "t8", categoryId: "tea", name: "Bun Maska", description: "Soft bun with a generous butter spread", price: 25, isVeg: true, isAvailable: true },
 
@@ -123,4 +128,21 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: "mk3", categoryId: "mocktails", name: "Kala Khatta", description: "Tangy black-currant mocktail", price: 119, isVeg: true, isAvailable: true },
   { id: "mk4", categoryId: "mocktails", name: "Blue Blast", description: "Fruity blue curaçao-style mocktail", price: 119, isVeg: true, isAvailable: true },
   { id: "mk5", categoryId: "mocktails", name: "Peach Mojito", description: "Peach and mint, chilled", price: 119, isVeg: true, isAvailable: true },
+
+  // Smoothie
+  { id: "sm1", categoryId: "smoothie", name: "Red Blood", description: "", price: 139, isVeg: true, isAvailable: true },
+  { id: "sm2", categoryId: "smoothie", name: "Mango Coconut", description: "", price: 139, isVeg: true, isAvailable: true },
+  { id: "sm3", categoryId: "smoothie", name: "Fresh Fruit", description: "", price: 139, isVeg: true, isAvailable: true },
+  { id: "sm4", categoryId: "smoothie", name: "Mango Mojito", description: "", price: 139, isVeg: true, isAvailable: true },
+  { id: "sm5", categoryId: "smoothie", name: "Kiwi Smoothie", description: "", price: 139, isVeg: true, isAvailable: true },
+
+  // Wrap & Rolls
+  { id: "wr1", categoryId: "wraps", name: "Veg Falafel Wrap", description: "", price: 99, isVeg: true, isAvailable: true },
+  { id: "wr2", categoryId: "wraps", name: "Cheese Paneer Wrap", description: "", price: 119, isVeg: true, isAvailable: true },
+
+  // Momos (Half)
+  { id: "mm1", categoryId: "momos", name: "Veg Momos (Steam - Half)", description: "", price: 59, isVeg: true, isAvailable: true },
+  { id: "mm2", categoryId: "momos", name: "Veg Momos (Fry - Half)", description: "", price: 69, isVeg: true, isAvailable: true },
+  { id: "mm3", categoryId: "momos", name: "Paneer Momos (Steam - Half)", description: "", price: 79, isVeg: true, isAvailable: true },
+  { id: "mm4", categoryId: "momos", name: "Paneer Momos (Fry - Half)", description: "", price: 89, isVeg: true, isAvailable: true },
 ];
