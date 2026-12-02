@@ -65,17 +65,36 @@ export default function App() {
     return <MenuPage table={table} />;
   }
 
-  // Otherwise (missing or invalid ?table= parameter), show InvalidTable screen
+  // If an explicit /menu route or invalid ?table= parameter was scanned, show InvalidTable screen
+  const hasTableParam = new URLSearchParams(window.location.search).has("table");
+  const isMenuPath = window.location.pathname.startsWith("/menu");
+  if (hasTableParam || isMenuPath) {
+    return (
+      <div className="app-shell flex min-h-screen flex-col">
+        <InvalidTable
+          onPickForTesting={(n) => setDemoTable(n)}
+          onAdminClick={() => {
+            window.history.pushState({}, "", "/admin");
+            setView("admin");
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Root URL (/) without a table parameter opens the Admin Panel directly
+  if (!authed) {
+    return <AdminLoginPage onLoginSuccess={() => setAuthed(true)} />;
+  }
+
   return (
-    <div className="app-shell flex min-h-screen flex-col">
-      <InvalidTable
-        onPickForTesting={(n) => setDemoTable(n)}
-        onAdminClick={() => {
-          window.history.pushState({}, "", "/admin");
-          setView("admin");
-        }}
-      />
-    </div>
+    <AdminDashboardPage
+      onLogout={() => setAuthed(false)}
+      onOpenQRCodes={() => {
+        window.history.pushState({}, "", "/qr");
+        setView("qr");
+      }}
+    />
   );
 }
 

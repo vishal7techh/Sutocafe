@@ -19,9 +19,9 @@ export function OrderConfirmation({ order, onNewOrder }: Props) {
         </svg>
       </div>
 
-      <h1 className="font-display text-2xl font-bold text-navy">Order Ready!</h1>
+      <h1 className="font-display text-2xl font-bold text-navy">Order Placed!</h1>
       <p className="mt-1 text-xs text-slate-500">
-        Your order has been prepared for WhatsApp.
+        Your order has been sent to the cafe. Track its live status in the Orders tab.
       </p>
 
       {/* Order Info Card */}
